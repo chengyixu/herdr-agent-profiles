@@ -326,12 +326,11 @@ test("planLaunch: no document launches the bare harness", () => {
 });
 
 test("planLaunch: a harness without a verified adapter fails loudly instead of dropping the document", () => {
-  const r = plan({ profile: profile({ harness: "gemini" }), agent: AGENTS.gemini });
-  assert.match(r.error, /gemini/);
-  assert.match(r.error, /claude, codex, grok, opencode, pi/);
+  const r = plan({ profile: profile({ harness: "cursor" }), agent: AGENTS.cursor });
+  assert.match(r.error, /cursor cannot take instructions/);
   // ...but it can still be launched when there is nothing to attach.
-  const bare = plan({ profile: profile({ harness: "gemini", docs: [] }), agent: AGENTS.gemini });
-  assert.deepEqual(bare.argv, wrapped(["gemini"]));
+  const bare = plan({ profile: profile({ harness: "cursor", docs: [] }), agent: AGENTS.cursor });
+  assert.deepEqual(bare.argv, wrapped(["cursor-agent"]));
 });
 
 test("planLaunch reports unusable input as an error", () => {
@@ -347,7 +346,7 @@ test("problem is the one rule the list and the launcher share", () => {
   assert.equal(problem(profile({ error: "harness is missing" }), null), "harness is missing");
   assert.match(problem(profile(), null), /unknown harness/);
   assert.match(problem(profile({ harness: "amp" }), AGENTS.amp), /not installed/);
-  assert.match(problem(profile({ harness: "gemini" }), AGENTS.gemini), /cannot take instructions/);
+  assert.equal(problem(profile({ harness: "gemini" }), AGENTS.gemini), null);
 });
 
 test("summary is the one line every view shows for a profile", () => {
@@ -359,7 +358,7 @@ test("summary is the one line every view shows for a profile", () => {
 
 test("the harness table is exactly what was checked against each CLI", () => {
   const withInstructions = Object.keys(HARNESSES).filter((k) => HARNESSES[k].instructions).sort();
-  assert.deepEqual(withInstructions, ["claude", "codex", "grok", "opencode", "pi"]);
+  assert.deepEqual(withInstructions, ["antigravity", "claude", "codex", "gemini", "grok", "opencode", "pi"]);
   const bypass = Object.fromEntries(Object.entries(HARNESSES).filter(([, h]) => h.bypass).map(([k, h]) => [k, h.bypass]));
   assert.deepEqual(bypass, {
     antigravity: ["--dangerously-skip-permissions"],

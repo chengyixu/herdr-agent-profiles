@@ -78,13 +78,15 @@ function app({ failOn = null, width = 268, focus = "pA" } = {}) {
 
 async function sidebar(env = app()) {
   globalThis.__inputsCreated = 0;
+  let firstRender;
+  const ready = new Promise((resolve) => { firstRender = resolve; });
   const cx = {
     spawn: (fn) => {
       fn(cx);
     },
     timer: { after: (ms, fn) => env.timers.push({ ms, fn }), every() {} },
     focus_handle: () => ({ focus: () => env.focusCalls++ }),
-    notify() {},
+    notify: firstRender,
     stopped: 0,
     stop_propagation() {
       cx.stopped++;
@@ -92,7 +94,7 @@ async function sidebar(env = app()) {
   };
   const mod = new AgentProfiles();
   mod.init({}, cx);
-  await tick();
+  await ready;
   return { env, cx, mod, tree: () => mod.render(cx) };
 }
 const names = (env) => env.commands.map(([n]) => n);

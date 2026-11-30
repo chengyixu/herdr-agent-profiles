@@ -14,7 +14,7 @@
 //   node scripts/e2e-live.mjs [claude pi codex]
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startProfile } from "../agent-profiles/mods/agent-profiles/core.js";
@@ -42,6 +42,8 @@ const info = (t) => json(run("hc", ["get", t, "--json"]));
 const KNOWN = {
   claude: { key: "claude", run: ["claude"], installed: true },
   pi: { key: "pi", run: ["pi"], installed: true },
+  antigravity: { key: "antigravity", run: ["agy"], installed: true },
+  gemini: { key: "gemini", run: ["gemini"], installed: true },
   codex: { key: "codex", run: ["codex", "--no-daemon"], installed: true },
 };
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(KNOWN);
@@ -103,6 +105,7 @@ async function freshShellPane(name) {
 function attached(harness, argv, docs) {
   const text = docs.map((d) => d.text).join("\n\n");
   if (harness === "claude") return argv.filter((a) => a.startsWith("--append-system-prompt")).join("|") === `--append-system-prompt=${text}`;
+  if (harness === "antigravity" || harness === "gemini") return argv.includes(text);
   if (harness === "pi") {
     const paths = argv.flatMap((a, k) => (a === "--append-system-prompt" ? [argv[k + 1]] : []));
     return JSON.stringify(paths) === JSON.stringify(docs.map((d) => d.path));
@@ -115,7 +118,7 @@ try {
   space = herdr("space.new", { name: "ap-e2e", folder: cwd }).space;
 
   for (const harness of wanted) {
-    if (!has(harness)) {
+    if (!has(KNOWN[harness].run[0])) {
       console.log(`- ${harness}: not installed, skipped`);
       continue;
     }
@@ -139,13 +142,21 @@ try {
     ok(Boolean(launched) && attached(harness, launched.argv, docs), `${harness}: launched with both documents attached, the included one first`);
     const fg = await waitFor(() => {
       const f = info(started.terminal)?.foreground;
-      return f && f.name !== "zsh" && f.name !== "bash" ? f : null;
+      return f && !["sh", "zsh", "bash", "dash", "ksh"].includes(f.name) ? f : null;
     });
     ok(Boolean(fg), `${harness}: the agent is the foreground process (it started and stayed up)`);
     ok(fg?.cwd === cwd, `${harness}: it runs in the requested folder`);
+    if (harness === "antigravity" || harness === "gemini") {
+      const flag = harness === "antigravity" ? "--add-dir" : "--include-directories";
+      const at = fg?.argv?.indexOf(flag) ?? -1;
+      const file = at >= 0 ? join(fg.argv[at + 1], "GEMINI.md") : null;
+      ok(file && existsSync(file) && readFileSync(file, "utf8") === docs.map((d) => d.text).join("\n\n"),
+        `${harness}: the foreground process receives the workspace containing the ordered rules`);
+    }
 
     // Literal on purpose: not derived from the table under test.
-    const BYPASS = { claude: ["--dangerously-skip-permissions"], pi: ["--approve"], codex: ["--dangerously-bypass-approvals-and-sandbox"] };
+    const BYPASS = { claude: ["--dangerously-skip-permissions"], pi: ["--approve"], codex: ["--dangerously-bypass-approvals-and-sandbox"],
+      antigravity: ["--dangerously-skip-permissions"], gemini: ["--yolo"] };
     const run_ = KNOWN[harness].run;
     const at = launched.argv.indexOf(run_[run_.length - 1]);
     ok(JSON.stringify(launched.argv.slice(at + 1, at + 1 + BYPASS[harness].length)) === JSON.stringify(BYPASS[harness]), `${harness}: launched with its bypass flag`);

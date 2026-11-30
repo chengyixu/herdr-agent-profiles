@@ -27,8 +27,35 @@ const POSIX_SHELLS = ["zsh", "bash", "sh", "dash", "ksh"];
 //   prompt is trusting a folder's project files, which --approve answers.
 // A harness missing from the table, or without one of the two, refuses a profile that asks for it.
 const joined = (docs) => docs.map((d) => d.text).join("\n\n");
+// Both Google CLIs discover GEMINI.md in additional workspace folders. A fresh folder
+// keeps the selected documents together, in include order, for exactly one session.
+// This fixed script receives all user data as argv, including the configured run command.
+const runWithContext = `if context_dir=$(mktemp -d /tmp/herdr-profile.XXXXXXXX); then
+  trap 'rm -rf "$context_dir"' 0
+  trap 'exit 1' HUP TERM
+  if printf '%s' "$1" > "$context_dir/GEMINI.md"; then
+    shift
+    "$@" "$context_dir"
+  fi
+  rm -rf "$context_dir"
+  trap - 0 HUP TERM
+fi`;
+const contextFolder = (flag) => (docs) => ({ context: joined(docs), args: [flag] });
+
+// Antigravity truncates an individual workspace rule at 24,000 UTF-8 bytes.
+function antigravityInstructionProblem(docs) {
+  let bytes = 0;
+  for (const char of joined(docs)) {
+    const point = char.codePointAt(0);
+    bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+    if (bytes > 24000) return "Antigravity profile instructions exceed its 24,000-byte rule limit";
+  }
+  return null;
+}
+
 export const HARNESSES = {
   claude: {
+    docName: "CLAUDE.md",
     instructions: (docs) => ({ args: [`--append-system-prompt=${joined(docs)}`] }),
     bypass: ["--dangerously-skip-permissions"],
   },
@@ -48,11 +75,16 @@ export const HARNESSES = {
     instructions: (docs) => ({ env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: docs.map((d) => d.path) }) }, args: [] }),
     bypass: ["--auto"],
   },
-  antigravity: { bypass: ["--dangerously-skip-permissions"] },
+  antigravity: {
+    docName: "GEMINI.md",
+    instructions: contextFolder("--add-dir"),
+    instructionProblem: antigravityInstructionProblem,
+    bypass: ["--dangerously-skip-permissions"],
+  },
   copilot: { bypass: ["--allow-all"] },
   crush: { bypass: ["--yolo"] },
   cursor: { bypass: ["--force", "--sandbox", "disabled"] },
-  gemini: { bypass: ["--yolo"] },
+  gemini: { docName: "GEMINI.md", instructions: contextFolder("--include-directories"), bypass: ["--yolo"] },
   hermes: { bypass: ["--yolo"] },
   // Kimi's --yolo still asks before risky actions; --auto never asks.
   kimi: { bypass: ["--auto"] },
@@ -161,7 +193,7 @@ export function homeRelative(path, home) {
 }
 
 // The file a new document gets: the harness's own name.
-export const newDocName = (harness) => (harness === "claude" ? "CLAUDE.md" : "AGENTS.md");
+export const newDocName = (harness) => HARNESSES[harness]?.docName ?? "AGENTS.md";
 
 // Which profiles `name` may include (loaded and resolved profiles): one level deep, so only
 // profiles with a document of their own that include nothing. A profile others include may not
@@ -185,7 +217,7 @@ export function expandHome(path, home) {
 // The harness's own file name wins; the other one is accepted so a profile survives a
 // harness switch.
 export function pickDoc(harness, files) {
-  const order = harness === "claude" ? ["CLAUDE.md", "AGENTS.md"] : ["AGENTS.md", "CLAUDE.md"];
+  const order = [newDocName(harness), "AGENTS.md", "CLAUDE.md", "GEMINI.md"];
   return order.find((n) => files.includes(n)) ?? null;
 }
 
@@ -198,12 +230,15 @@ export function tomlString(text) {
 // Herdr's own launcher runs an agent in the person's login shell and leaves a shell open
 // afterwards. `pane.split`/`terminal.open` exec their argv directly with a bare PATH, so
 // the same shape is built here. The command travels as argv: nothing is ever quoted.
-export function shellArgv(shell, cmd) {
+export function shellArgv(shell, cmd, context) {
   const kind = String(shell ?? "").split("/").pop();
   if (!POSIX_SHELLS.includes(kind)) {
     throw new Error(`login shell "${shell ?? ""}" is not supported yet (supported: ${POSIX_SHELLS.join(", ")})`);
   }
-  return [shell, "-l", "-i", "-c", '"$@"; exec "$0" -l -i', shell, ...cmd];
+  // Run the executable as a foreground job of the login shell. An intermediate shell
+  // would own its process group, so Herdr would identify the pane as a shell.
+  const launch = context === undefined ? '"$@"' : runWithContext;
+  return [shell, "-l", "-i", "-c", `${launch}; exec "$0" -l -i`, shell, ...(context === undefined ? [] : [context]), ...cmd];
 }
 
 // An idle shell has nothing to lose, so the agent takes its place. Anything else (a
@@ -222,6 +257,8 @@ export function problem(profile, agent) {
   if (profile.docs.length && !HARNESSES[profile.harness]?.instructions) {
     return `${profile.harness} cannot take instructions yet (supported: ${namesWith("instructions")})`;
   }
+  const instructionError = HARNESSES[profile.harness]?.instructionProblem?.(profile.docs);
+  if (instructionError) return instructionError;
   if (profile.bypass && !HARNESSES[profile.harness]?.bypass) {
     return `${profile.harness} has no bypass mode yet (supported: ${namesWith("bypass")})`;
   }
@@ -255,7 +292,7 @@ export function planLaunch({ profile, mode, agent, shell, here, home }) {
 
   let argv;
   try {
-    argv = shellArgv(shell, cmd);
+    argv = shellArgv(shell, cmd, inst.context);
   } catch (e) {
     return { error: e.message };
   }

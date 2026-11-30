@@ -6,7 +6,9 @@
 //   node scripts/verify-harnesses.mjs          offline; skips anything not installed
 //   node scripts/verify-harnesses.mjs --live   also asks Claude and Grok for markers (two tiny model calls)
 
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -162,6 +164,60 @@ await check("opencode adds both documents after the project's own instructions",
   const got = listed(HARNESSES.opencode.instructions(DOCS).env);
   assert(JSON.stringify(got) === JSON.stringify(["project.md", includedPath, docPath]), `instructions were ${JSON.stringify(got)}`);
   assert(JSON.stringify(listed({})) === JSON.stringify(["project.md"]), "control: the project alone lists only its own");
+});
+
+// Inspect Gemini's native project context at a loopback endpoint. The fixture has its
+// own home and a dummy credential, and never needs a model response.
+await check("gemini loads both profile documents alongside the project rules", async () => {
+  if (!has("gemini")) throw new Skip("not installed");
+  const project = join(work, "gemini-project");
+  const home = join(work, "gemini-home");
+  mkdirSync(project);
+  mkdirSync(join(home, ".gemini"), { recursive: true });
+  writeFileSync(join(project, "GEMINI.md"), "PROJECT-RULE-7721");
+  writeFileSync(join(home, ".gemini", "settings.json"), JSON.stringify({
+    security: { auth: { selectedType: "gemini-api-key" } },
+    privacy: { usageStatisticsEnabled: false },
+  }));
+  const prompts = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.url.includes(":streamGenerateContent")) {
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      for (const message of body.contents ?? []) {
+        for (const part of message.parts ?? []) {
+          const context = part.text?.match(/<project_context>([\s\S]*?)<\/project_context>/);
+          if (context) prompts.push(context[1]);
+        }
+      }
+    }
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { code: 400, message: "fixture ended the request" } }));
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const { context, args } = HARNESSES.gemini.instructions(DOCS);
+    const argv = shellArgv("/bin/sh", ["gemini", "--skip-trust", "-p", "fixture", ...args], context);
+    const env = { PATH: process.env.PATH, HOME: home, GEMINI_CLI_HOME: home, GEMINI_API_KEY: "fixture",
+      GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}`, HTTPS_PROXY: "http://127.0.0.1:1",
+      HTTP_PROXY: "http://127.0.0.1:1", NO_PROXY: "127.0.0.1,localhost" };
+    try {
+      await promisify(execFile)(argv[0], ["-c", argv[4], "true", ...argv.slice(6)], { cwd: project, env, timeout: 30000 });
+    } catch (e) {
+      if (e.killed || !prompts.length) throw new Error(`Gemini did not reach the local fixture (exit ${e.code})`);
+    }
+    assert(prompts.some((s) => s.includes("PROJECT-RULE-7721") && s.includes(MARKER_2) && s.indexOf(MARKER) > s.indexOf(MARKER_2)),
+      "the project context did not contain the workspace and the ordered profile documents");
+  } finally {
+    server.close();
+  }
+});
+await check("Antigravity CLI offers an additional workspace for profile rules", () => {
+  if (!has("agy")) throw new Skip("not installed");
+  const help = sh(["agy", "--help"]);
+  const [flag] = HARNESSES.antigravity.instructions(DOCS).args;
+  assert((help.stdout + help.stderr).includes(flag), `${flag} missing from agy --help`);
 });
 
 // 7. Bypass: each harness's flags are the ones its own --help offers. Every table entry must have

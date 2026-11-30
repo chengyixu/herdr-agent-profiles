@@ -1,7 +1,7 @@
 # Agent profiles for Herdr
 
-A [Herdr](https://herdr.dev) mod. Save an agent once: its harness (Claude Code, Codex, Pi) and its
-`AGENTS.md` / `CLAUDE.md`. Then start it in the pane you are looking at, in the folder you are in or
+A [Herdr](https://herdr.dev) mod. Save an agent once: its harness and its
+`AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`. Then start it in the pane you are looking at, in the folder you are in or
 in the agent's own folder. The instructions go with it every time.
 
 ![Agent profiles](agent-profiles/preview.png)
@@ -71,7 +71,7 @@ The list:
   - **Folder**: choose one with the system picker (stored as `~/...`), or none (it starts where you are).
   - **Also attach the instructions of**: tick other profiles to `include`. A profile that others attach cannot
     attach any itself; the menu says who attaches it.
-  - **Edit instructions** opens its `AGENTS.md`/`CLAUDE.md` in your text editor, creating an empty one named for
+  - **Edit instructions** opens its instruction document in your text editor, creating an empty one named for
     the harness if there is none. **Edit profile.json** and **Show in Finder** open its files.
 
   A change rewrites `profile.json` at once and the list updates. The menu only writes a profile that loads, never
@@ -123,8 +123,8 @@ One folder per agent, in `~/.config/herdr-app/agent-profiles/`. The folder name 
 Unknown fields are an error, not ignored, so a typo cannot silently change what starts.
 Copy the folders in [`examples/profiles/`](examples/profiles) to try it.
 
-The document is `AGENTS.md` or `CLAUDE.md`. The harness's own name wins when both exist, so a profile
-survives a change of harness. A blank document counts as none.
+The mod accepts `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`. Antigravity and Gemini prefer `GEMINI.md`,
+Claude prefers `CLAUDE.md`, and the other harnesses prefer `AGENTS.md`. Switching harnesses keeps a lone document usable. A blank document counts as none.
 
 ### Share one document: `include`
 
@@ -165,11 +165,11 @@ and checked against it by `scripts/verify-harnesses.mjs` (a flag a CLI renames o
 | Pi | `--append-system-prompt <path>`, once per document | `--approve` (Pi never asks before tools; this trusts the folder's project files) |
 | Grok | `--rules=<texts>` (one value; live-checked) | `--always-approve` |
 | OpenCode | `OPENCODE_CONFIG_CONTENT={"instructions":[paths]}`, added after the project's own list | `--auto` |
-| Antigravity | — | `--dangerously-skip-permissions` |
+| Antigravity (`agy`) | `--add-dir` with a session-specific `GEMINI.md` | `--dangerously-skip-permissions` |
 | Copilot | — | `--allow-all` |
 | Crush | — | `--yolo` |
 | Cursor | — | `--force --sandbox disabled` |
-| Gemini | — | `--yolo` |
+| Gemini CLI | `--include-directories` with a session-specific `GEMINI.md` | `--yolo` |
 | Hermes | — | `--yolo` |
 | Kimi | — | `--auto` (its `--yolo` still asks before risky actions) |
 | Qoder | — | `--dangerously-skip-permissions` |
@@ -179,7 +179,12 @@ With several documents, the texts are joined with a blank line. Claude Code keep
 from reading as a flag. Codex gets *additional* developer instructions (`model_instructions_file` would replace its
 built-in prompt).
 
-A harness with "—" starts fine without a document; with one, the profile is refused ("gemini cannot take
+Antigravity and Gemini read a private temporary directory as an additional workspace. Its `GEMINI.md` contains
+the included documents in order, followed by the profile’s own text. The launcher removes the directory when the CLI exits.
+Gemini loads workspace instructions in trusted sessions. Antigravity accepts up to 24,000 UTF-8 bytes per rule,
+so the picker explains when the combined instructions exceed that limit.
+
+A harness with "—" starts fine without a document; with one, the profile is refused ("crush cannot take
 instructions yet") rather than started without its instructions. Likewise, bypass on a harness with no bypass flag
 (Amp has only a settings-file switch, which would replace your whole settings) is refused, never started in normal
 mode. Kiro is not in the table: its chat binary is missing on the machine it was built on.

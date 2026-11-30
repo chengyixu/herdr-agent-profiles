@@ -16,6 +16,7 @@ const AGENTS = [
   { key: "claude", name: "Claude Code", run: ["claude"], installed: true, icon: "icons/claude.svg", tint: false },
   { key: "codex", name: "Codex", run: ["codex", "--no-daemon"], installed: true, icon: "icons/codex.svg", tint: false },
   { key: "pi", name: "Pi", run: ["pi"], installed: true, icon: "icons/pi.svg", tint: true },
+  { key: "antigravity", name: "Antigravity", run: ["agy"], installed: true },
   { key: "amp", name: "Amp", run: ["amp"], installed: false, icon: "icons/amp.svg", tint: false },
   { key: "gemini", name: "Gemini", run: ["gemini"], installed: true, icon: "icons/gemini.svg", tint: true },
   { key: "dsh-tui", name: "DeepSeek Harness", run: ["dsh-tui"], installed: true, icon: "icons/dsh-tui.svg", tint: true },
@@ -41,8 +42,6 @@ beforeEach(() => {
   profile("dangling", { "profile.json": '{"harness":"pi","include":["nowhere"]}', "AGENTS.md": "# D\n" });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-const tick = () => new Promise((r) => setTimeout(r, 40));
 
 function app({ name = "klik", platform = "macos", picked = null, writeFails = false, agents = AGENTS } = {}) {
   const env = {
@@ -96,16 +95,17 @@ function app({ name = "klik", platform = "macos", picked = null, writeFails = fa
 }
 
 async function menu(env = app()) {
-  const cx = { spawn: (fn) => void fn(cx), timer: { after() {}, every() {} }, focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {} };
+  let pending;
+  const cx = { spawn: (fn) => { pending = fn(cx); }, timer: { after() {}, every() {} }, focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {} };
   const mod = new AgentProfiles();
   mod.init({}, cx);
-  await tick();
+  await pending;
   const click = async (id) => {
     const el = find(mod.render(cx), id);
     assert.ok(el, `no element ${id}`);
     assert.ok(el.$on.on_click, `${id} is not clickable`);
     el.$on.on_click({}, cx);
-    await tick();
+    await pending;
   };
   return { env, cx, mod, tree: () => mod.render(cx), click };
 }
@@ -137,10 +137,27 @@ test("the harness page lists the installed harnesses from the table, and what ea
   assert.equal(find(t, "ap-m-harness-dsh-tui"), null, "not in the table: nothing checked about it");
   assert.ok(checked(t, "ap-m-harness-pi") && !checked(t, "ap-m-harness-claude"));
   assert.match(textOf(find(t, "ap-m-harness-claude")), /instructions · bypass/);
-  assert.match(textOf(find(t, "ap-m-harness-gemini")), /bypass only/);
+  for (const key of ["antigravity", "gemini"]) {
+    assert.match(textOf(find(t, `ap-m-harness-${key}`)), /instructions · bypass/);
+  }
   await click("ap-m-back");
   assert.ok(find(tree(), "ap-m-folder"), "back on the main page");
 });
+
+for (const [key, binary] of [["antigravity", "agy"], ["gemini", "gemini"]]) {
+  test(`choosing ${key} keeps the profile folder and includes and enables Start`, async () => {
+    const { env, click } = await menu();
+    await click("ap-m-harness");
+    await click(`ap-m-harness-${key}`);
+    assert.deepEqual(json("klik"), { harness: key, cwd: "~/Klik", include: ["general"] });
+    await click("ap-m-own");
+    const open = env.commands.find(([cmd]) => cmd === "terminal.open")[1];
+    assert.equal(open.folder, "/Users/me/Klik");
+    assert.ok(open.argv.includes(binary));
+    assert.ok(open.argv.includes("# Shared\n\n\n# Klik\n"));
+    assert.deepEqual(env.notified, []);
+  });
+}
 
 test("choosing a harness rewrites profile.json, keeps the rest, and goes back to the main page", async () => {
   const { env, tree, click } = await menu();

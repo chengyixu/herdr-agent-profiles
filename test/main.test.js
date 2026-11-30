@@ -15,7 +15,7 @@ const { default: AgentProfiles } = await import("../agent-profiles/mods/agent-pr
 const AGENTS = [
   { key: "claude", name: "Claude Code", run: ["claude"], installed: true, icon: "icons/claude.svg", tint: false },
   { key: "pi", name: "Pi", run: ["pi"], installed: true, icon: "icons/pi.svg", tint: true },
-  { key: "gemini", name: "Gemini", run: ["gemini"], installed: true, icon: "icons/gemini.svg", tint: true },
+  { key: "crush", name: "Crush", run: ["crush"], installed: true, icon: "icons/crush.svg", tint: true },
   { key: "amp", name: "Amp", run: ["amp"], installed: false, icon: "icons/amp.svg", tint: false },
 ];
 
@@ -30,7 +30,7 @@ before(() => {
   profile("reviewer", { "profile.json": '{"harness":"claude"}', "CLAUDE.md": "# Reviewer\nBe terse.\n" });
   profile("ops", { "profile.json": '{"harness":"pi","cwd":"~"}', "AGENTS.md": "# Ops\n" });
   profile("typo", { "profile.json": '{"harness":"claude","native_cwd":"/tmp"}' });
-  profile("ghost", { "profile.json": '{"harness":"gemini"}', "AGENTS.md": "# Ghost\n" });
+  profile("ghost", { "profile.json": '{"harness":"crush"}', "AGENTS.md": "# Ghost\n" });
   profile("amp", { "profile.json": '{"harness":"amp"}' });
   profile("empty", {});
   profile("stack", { "profile.json": '{"harness":"claude","include":["reviewer"]}', "CLAUDE.md": "# Stack\n" });
@@ -104,7 +104,7 @@ test("the list shows every profile folder, and says why a broken one cannot star
   assert.match(text, /Pi · AGENTS\.md/);
   assert.match(text, /start here/, "key hints are shown when there is something to choose");
   assert.match(text, /typo[\s\S]*unknown field "native_cwd"/);
-  assert.match(text, /ghost[\s\S]*gemini cannot take instructions yet/);
+  assert.match(text, /ghost[\s\S]*crush cannot take instructions yet/);
   assert.match(text, /amp[\s\S]*amp is not installed/);
   assert.match(text, /empty[\s\S]*profile\.json is missing/);
   assert.match(text, /stack[\s\S]*Claude Code · reviewer \+ CLAUDE\.md/);
