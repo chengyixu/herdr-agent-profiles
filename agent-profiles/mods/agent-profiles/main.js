@@ -9,11 +9,21 @@ import { props } from "herdr";
 import { Popup } from "./popup.js";
 import { Sidebar } from "./sidebar.js";
 import { Menu } from "./menu.js";
+import { CreateDialog, DeleteDialog } from "./manage.js";
 
 export default class AgentProfiles extends View {
   init(_props, cx) {
     const view = props()?.view;
-    this.part = view === "sidebar" ? new Sidebar(cx) : view === "menu" ? new Menu(cx) : new Popup(cx);
+    this.part =
+      view === "sidebar"
+        ? new Sidebar(cx)
+        : view === "menu"
+          ? new Menu(cx)
+          : view === "create"
+            ? new CreateDialog(cx)
+            : view === "delete"
+              ? new DeleteDialog(cx)
+              : new Popup(cx);
   }
 
   render(cx) {

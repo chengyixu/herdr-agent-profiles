@@ -29,6 +29,12 @@ rule "No setTimeout/setInterval in the mod" \
 rule "No host call at module scope in the mod" \
   "Herdr shares module scope between copies: call home(), focused(), props(), ... inside a view." \
   "$(grep -nE '^(const|let|var)[[:space:]].*=[[:space:]]*(home|appHome|focused|spaces|panes|terminals|knownAgents|settings|theme|props|layout)\(' "$MOD"/*.js)"
+rule "No ungranted fs/promises mutations in the mod" \
+  "Herdr's QuickJS fs/promises has no fs.rm and rejects writes without capabilities.fs.write; use writeTextFile and host.js removeProfile." \
+  "$(grep -nE 'fs\.(rm|rmdir|unlink|mkdir|writeFile)[[:space:]]*\(' "$MOD"/*.js)"
+rule "Every bundled SVG referenced by the mod exists" \
+  "Add the missing .svg under agent-profiles/mods/agent-profiles/." \
+  "$(grep -ohE 'mods/agent-profiles/[A-Za-z0-9_.-]+\.svg' "$MOD"/*.js | sort -u | while read -r rel; do [ -f "$BUNDLE/$rel" ] || echo "$rel is missing"; done)"
 
 # Generated files Herdr writes into an installed mod folder must never be committed.
 rule "No generated SDK files in the repo" \

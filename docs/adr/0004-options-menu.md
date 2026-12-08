@@ -25,6 +25,11 @@ Right-click (also Option-click and Control-click) on a sidebar row opens a menu.
   no includes, and offers nothing to a profile others include, saying who does.
 - **Instructions open in the person's editor.** Herdr's Files viewer is read-only; `open -t` (`xdg-open` off
   macOS) uses the editor they already have. A missing document is created empty first, named for the harness.
+- **Creating and deleting follow the same file contract.** `+` in the sidebar header (and `+ New` in the popup)
+  opens a `New profile` dialog that validates through `createProfile` → `editProfile` and creates `profile.json`
+  with `writeTextFile(..., null)` (atomic create-only). Hovering a row (trash icon) or picking `Delete profile…` in
+  the menu asks for confirmation (warning if other profiles attach it) and deletes through `deletePlan` +
+  `removeProfile`, then sends `agent-profiles.reload` so the sidebar updates immediately.
 
 ## Consequences
 

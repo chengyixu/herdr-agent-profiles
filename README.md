@@ -9,8 +9,9 @@ in the agent's own folder. The instructions go with it every time.
 - **`ctrl-shift-a`** opens the list. Type to filter.
 - **Enter** starts the agent here: in the focused pane, in that pane's current folder.
 - **Shift+Enter** (or click `in ~/code/app`) starts it in the profile's own folder.
-- **In the sidebar**, optional: a "Profiles" list under Herdr's Agents list. Click a profile to start it here;
-  click its folder icon to start it in its own folder. **Right-click** (or Option-click) it for its options:
+- **In the sidebar**, optional: a "Profiles" list under Herdr's Agents list. Click `+` to add a profile. Click a
+  profile to start it here; click its folder icon to start it in its own folder; hover it and click the trash icon
+  (or right-click → **Delete profile…**) to delete it. **Right-click** (or Option-click) it for its options:
   harness, folder, which shared instructions it attaches, and its files.
 - The instructions are attached the harness's own way, in every case. Nothing is pasted as a first message.
 
@@ -60,8 +61,12 @@ future changes to `main`; `cmd-shift-l` switches between layouts, and deleting t
 
 The list:
 
+- **Click `+`** in the "Profiles" header (or **`+ New`** in the `ctrl-shift-a` popup) to create a profile: name it,
+  pick its harness, optional folder, bypass toggle and attached instructions, and press **Create** (or **Create &
+  edit instructions** to open its document right away).
 - **Click** a profile to start it in the pane you were last in. **Click the folder icon** to start it in the
-  profile's own folder. A profile that cannot start is dimmed; hover it to see why.
+  profile's own folder. **Hover and click the trash icon** to delete it (with confirmation, and a warning if other
+  profiles attach its instructions). A profile that cannot start is dimmed; hover it to see why.
 - **Right-click** a profile (or Option-click, or Control-click) for its options menu:
   - Start here, or in its own folder.
   - **Harness: Pi** opens a page of the installed harnesses in the table, each marked "instructions · bypass" or
@@ -72,7 +77,8 @@ The list:
   - **Also attach the instructions of**: tick other profiles to `include`. A profile that others attach cannot
     attach any itself; the menu says who attaches it.
   - **Edit instructions** opens its instruction document in your text editor, creating an empty one named for
-    the harness if there is none. **Edit profile.json** and **Show in Finder** open its files.
+    the harness if there is none. **Edit profile.json** and **Show in Finder** open its files. **Delete profile…**
+    asks for confirmation (warning if other profiles attach it) and removes its folder.
 
   A change rewrites `profile.json` at once and the list updates. The menu only writes a profile that loads, never
   overwrites a `profile.json` it cannot read (it offers to open it instead), and refuses if the file changed since
@@ -205,12 +211,13 @@ and every profile follows:
 ## How it works
 
 ```
-main.js    picks the view from the block's props: popup or sidebar
-popup.js   the dialog (opened with a key; reads its target once)
-sidebar.js the sidebar list (reads its target at click time; follows the folder)
-menu.js    the options menu (right-click): start, and change profile.json through core's editProfile
-host.js    wires Herdr's APIs into core's `host`: loading, launching
-core.js    parse a profile, resolve its documents, plan the launch,  (pure: imports nothing)
+main.js    picks the view from the block's props: popup, sidebar, menu, create or delete
+popup.js   the dialog (opened with a key; reads its target once; + New opens create)
+sidebar.js the sidebar list (+ to add, hover trash to delete, right-click for options; follows the folder)
+menu.js    the options menu (right-click): start, change profile.json, or delete with confirmation
+manage.js  the New profile and Delete profile dialogs
+host.js    wires Herdr's APIs into core's `host`: loading, creating, deleting, launching
+core.js    parse/create/edit/delete validation, resolve documents, plan the launch,  (pure: imports nothing)
            decide replace or beside, and run the steps in order
 ```
 

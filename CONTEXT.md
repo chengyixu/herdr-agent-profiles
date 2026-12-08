@@ -22,11 +22,12 @@ it is built this way is in [docs/adr/0001](docs/adr/0001-spawn-into-the-current-
 | Which profile a terminal was started from | its `agent-profile` label, set by `startProfile` (`PROFILE_LABEL` in `core.js`) |
 | Which documents a profile attaches, in order | `resolveIncludes()` in `core.js` (`include` in `profile.json`) |
 | Rules shared by several profiles | one profile's document, included by the others |
+| Creating, editing or deleting a profile | `createProfile()`, `editProfile()` and `deletePlan()` in `core.js`, wired to disk in `host.js` |
 | Whether a profile can start, and why not | `problem()` in `core.js`: the list greys a row out with it, the launcher refuses with it |
 | Replace or beside | `placement()` in `core.js`, used by both the dialog's hint and the start |
 
-The mod owns no state: no files written, nothing in `shared`. Profiles are read when the dialog opens and again
-only because the document text is read at that moment.
+The mod owns no separate state: nothing in `shared`, no database beside the profile folders. Profiles are plain
+files under `agent-profiles/`, written only when you create, edit or delete one in the UI.
 
 ## Verify
 
@@ -66,6 +67,7 @@ What each layer is for:
 | Amp has no bypass flag, only `amp.dangerouslyAllowAll` in a settings file that `--settings-file` would replace whole | left out of the table: bypass on Amp is refused, not faked |
 | A mutation check found the popup could be sized for the main page only: the harness page would have been cut off with many harnesses installed | a test with 13 harnesses and an exact-height check in the sidebar test |
 | Claude Code keeps only the **last** of a repeated `--append-system-prompt-file`: an included document was silently dropped (ADR 0002) | the live contract check asks for a codeword from each of two documents; Claude now takes one inline value |
+| Herdr's QuickJS `fs/promises` has no `fs.rm`, and `fs.unlink`/`fs.rmdir`/`fs.mkdir` fail without a write-root manifest even under `appHome()` (Node's `fs/promises` in unit tests would have passed) | probed with `herdr-app check`; creates use `writeTextFile(..., null)`, deletes go through `removeProfile` (`deletePlan` + `exec("rm", ["-rf", "--", dir])`), enforced by `project-guards` |
 
 Every unit and glue test was also mutation-checked: the dangerous mutations (close before create, ignore sub-agent
 children, swallow a failed open, drop DEL escaping, skip the adapter check, ignore Shift+Enter, remove the
@@ -76,7 +78,7 @@ double-start guard, close the dialog before the work ends, and others) each turn
 - **`.sectormap.json` / OwlSpace Map.** The engine is not in this environment, so a profile could not be validated
   against it, and an unvalidated one would claim more than was checked. Add it where the engine runs.
 - **Remote spaces, fish, Windows.** See the ADR's consequences.
-- **A profile editor.** Profiles are files; Herdr is a file interface. An agent or an editor creates them.
+- **An in-app markdown editor.** Creating, configuring and deleting profiles happens in the UI, and instruction documents open in your own text editor (`open -t` / `xdg-open`).
 - **A bug-catalog file.** The table above is the catalog for a repo this size.
 
 ## The preview image

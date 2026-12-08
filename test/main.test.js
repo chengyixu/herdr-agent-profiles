@@ -55,6 +55,8 @@ function app({ failOn = null, panes, spacesList, hcFails = false } = {}) {
     terminals: () => [],
     knownAgents: async () => AGENTS,
     props: () => ({ overlay: "ov1" }),
+    overlays: [],
+    openOverlay: (spec) => (env.overlays.push(spec), "ov2"),
     closeOverlay: (id) => env.closed.push(id),
     notify: (n) => env.notified.push(n),
     labelled: [],
@@ -252,4 +254,13 @@ test("arrow keys move the selection and keep it in view; Escape closes", async (
   press("escape");
   assert.deepEqual(env.closed, ["ov1"]);
   void cx;
+});
+
+test("clicking + New in the popup closes it and opens the New profile dialog", async () => {
+  const { env, tree, cx } = await open();
+  const btn = find(tree(), "ap-new");
+  assert.ok(btn, "popup header has + New button");
+  btn.$on.on_click({}, cx);
+  assert.deepEqual(env.closed, ["ov1"]);
+  assert.deepEqual(env.overlays, [{ mod: "agent-profiles", kind: "dialog", width: 440, props: { view: "create", pane: "pA" } }]);
 });

@@ -11,6 +11,8 @@ export const layout = h("layout");
 export const notify = h("notify");
 export const openOverlay = h("openOverlay");
 export const pickFolder = h("pickFolder");
+export const run = (...args) => globalThis.__herdr.run?.(...args) ?? null;
+export const nextCommand = (...args) => (globalThis.__herdr.nextCommand ? globalThis.__herdr.nextCommand(...args) : new Promise(() => {}));
 export const writeTextFile = h("writeTextFile");
 export const window = h("window");
 export const panes = h("panes");

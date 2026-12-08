@@ -1,6 +1,6 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { closeOverlay, knownAgents, notify, props, theme } from "herdr";
+import { closeOverlay, knownAgents, notify, openOverlay, props, theme } from "herdr";
 import { placement, rowsFor, startProfile, summary } from "./core.js";
 import { currentTarget, loadProfiles, makeHost, profilesDir, tilde } from "./host.js";
 
@@ -165,8 +165,30 @@ export class Popup {
       })
       .child(
         h_flex()
+          .gap(8)
           .items_center()
           .child(div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child("Agent profiles"))
+          .child(
+            h_flex()
+              .id("ap-new")
+              .h(24)
+              .px(8)
+              .gap(4)
+              .rounded(6)
+              .flex_none()
+              .items_center()
+              .border_1()
+              .border_color(t.border)
+              .text_size(11.5)
+              .text_color(t.muted)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .on_click(() => {
+                closeOverlay(props().overlay);
+                openOverlay({ mod: "agent-profiles", kind: "dialog", width: 440, props: { view: "create", pane: this.target.pane?.pane ?? null } });
+              })
+              .child("+ New"),
+          )
           .child(div().text_size(11).text_color(t.dim).child("Esc")),
       )
       .child(

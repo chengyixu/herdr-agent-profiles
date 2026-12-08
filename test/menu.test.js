@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 register("./stub-loader.mjs", import.meta.url);
 const { find, textOf } = await import("./stubs/gpui-kit.mjs");
@@ -73,14 +73,21 @@ function app({ name = "klik", platform = "macos", picked = null, writeFails = fa
       if (writeFails) throw new Error("the file changed since it was read");
       const now = existsSync(path) ? readFileSync(path, "utf8") : null;
       if (now !== expected) throw new Error("the file changed since it was read");
+      mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, text);
       env.writes++;
       return null;
     },
+    runs: [],
+    run: (name, args) => (env.runs.push([name, args]), null),
     labelled: [],
     hc: async (args) => (env.labelled.push(args), { code: 0, stdout: "", stderr: "" }),
     exec: async (cmd, args) => {
       if (cmd === "sh") return { code: 0, stdout: "/bin/zsh", stderr: "" };
+      if (cmd === "rm" && args[0] === "-rf" && args[1] === "--") {
+        rmSync(args[2], { recursive: true, force: true });
+        return { code: 0, stdout: "", stderr: "" };
+      }
       if (cmd === "herdr-app") {
         const [, n, j] = args;
         env.commands.push([n, JSON.parse(j)]);
@@ -360,4 +367,25 @@ test("the menu's height is the height its rows need, and stays the same as setti
   await click("ap-m-harness");
   await click("ap-m-harness-claude");
   assert.equal(mod.part.height(), h);
+});
+
+test("Delete profile… opens a confirmation page, warns when others attach it, cancels cleanly, and deletes on confirm", async () => {
+  const shared = await menu(app({ name: "general" }));
+  assert.ok(find(shared.tree(), "ap-m-delete"));
+  await shared.click("ap-m-delete");
+  assert.match(textOf(shared.tree()), /Attached by klik, panor/);
+  await shared.click("ap-m-back");
+  assert.equal(existsSync(dir("general")), true, "cancel left the profile untouched");
+
+  const own = await menu(app({ name: "klik" }));
+  await own.click("ap-m-delete");
+  await own.click("ap-m-delete-confirm");
+  assert.equal(existsSync(dir("klik")), false, "deleted the profile folder");
+  assert.deepEqual(own.env.closed, ["ov-menu"]);
+  assert.deepEqual(own.env.runs, [["agent-profiles.reload", undefined]]);
+
+  const bad = await menu(app({ name: "broken" }));
+  await bad.click("ap-m-delete");
+  await bad.click("ap-m-delete-confirm");
+  assert.equal(existsSync(dir("broken")), false, "a broken profile can also be deleted from the menu");
 });

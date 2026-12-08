@@ -3,7 +3,7 @@
 // pane at click time and reloads when the profile folder changes. It never takes the keyboard.
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, knownAgents, layout, notify, openOverlay, theme, watchFolder } from "herdr";
+import { focused, knownAgents, layout, nextCommand, notify, openOverlay, theme, watchFolder } from "herdr";
 import { rowsFor, startProfile, summary } from "./core.js";
 import { currentTarget, loadProfiles, makeHost, profilesDir, tilde } from "./host.js";
 import { menuSize, menuState } from "./menu.js";
@@ -34,6 +34,7 @@ export class Sidebar {
     this.agents = null; // null until knownAgents answers
     this.starting = null;
     this.lastPane = null;
+    this.hovered = null;
     cx.spawn(async (cx) => {
       await this.reload();
       cx.notify();
@@ -45,6 +46,14 @@ export class Sidebar {
         }
         await this.reload();
         cx.notify();
+      }
+    });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        if ((await nextCommand()) === "reload") {
+          await this.reload();
+          cx.notify();
+        }
       }
     });
   }
@@ -75,6 +84,14 @@ export class Sidebar {
     });
   }
 
+  openCreate() {
+    openOverlay({ mod: "agent-profiles", kind: "dialog", width: 440, props: { view: "create", pane: focused()?.pane ?? this.lastPane } });
+  }
+
+  openDelete(p) {
+    openOverlay({ mod: "agent-profiles", kind: "dialog", width: 400, props: { view: "delete", profile: p.name } });
+  }
+
   // The options menu for one profile, sized for its rows, at the pointer.
   openMenu(p, cx) {
     const pane = focused()?.pane ?? this.lastPane;
@@ -96,6 +113,11 @@ export class Sidebar {
       .flex_none()
       .items_center()
       .tooltip(tip)
+      .on_hover((on, cx) => {
+        if (on) this.hovered = p.name;
+        else if (this.hovered === p.name) this.hovered = null;
+        cx.notify();
+      })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
         this.openMenu(p, cx);
@@ -128,6 +150,24 @@ export class Sidebar {
             })
             .child(svg("mods/agent-profiles/folder.svg").size(13)),
         ),
+      )
+      .when(this.hovered === p.name && this.starting !== p.name, (el) =>
+        el.child(
+          div()
+            .id(`ap-side-del-${p.name}`)
+            .flex_none()
+            .p(2)
+            .rounded(4)
+            .text_color(t.dim)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover).text_color(t.blocked))
+            .tooltip(`Delete ${p.name}…`)
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              this.openDelete(p);
+            })
+            .child(svg("mods/agent-profiles/trash.svg").size(13)),
+        ),
       );
   }
 
@@ -145,7 +185,59 @@ export class Sidebar {
       .border_color(t.border)
       .text_size(13)
       .when(!rail, (el) =>
-        el.child(h_flex().px(16).h(41).pt(14).pb(5).flex_none().items_center().child(div().text_size(11.5).font_medium().text_color(t.dim).child("Profiles"))),
+        el.child(
+          h_flex()
+            .pl(16)
+            .pr(10)
+            .h(41)
+            .pt(14)
+            .pb(5)
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Profiles"))
+            .child(
+              div()
+                .id("ap-side-add")
+                .size(24)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(6)
+                .text_color(t.dim)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                .tooltip("New profile")
+                .on_click(() => this.openCreate())
+                .child(svg("mods/agent-profiles/plus.svg").size(14)),
+            ),
+        ),
+      )
+      .when(rail, (el) =>
+        el.child(
+          h_flex()
+            .h(30)
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .child(
+              div()
+                .id("ap-side-add")
+                .size(24)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(6)
+                .text_color(t.dim)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                .tooltip("New profile")
+                .on_click(() => this.openCreate())
+                .child(svg("mods/agent-profiles/plus.svg").size(13)),
+            ),
+        ),
       )
       .when(!rail && this.profiles?.length === 0, (el) =>
         el.child(div().px(16).text_size(12).text_color(t.dim).child(`No profiles yet. Add a folder per agent in ${tilde(profilesDir())}/.`)),

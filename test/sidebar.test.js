@@ -256,3 +256,50 @@ test("on the narrow rail the rows are icons only, and still start the profile he
   await tick();
   assert.equal(env.commands.find(([n]) => n === "terminal.open")[1].folder, "/work/a");
 });
+
+test("the + button in the Profiles header opens the New profile dialog without taking terminal focus itself", async () => {
+  const { env, cx, tree } = await sidebar();
+  const add = find(tree(), "ap-side-add");
+  assert.ok(add, "header has + button");
+  assert.match(add.$tip, /New profile/);
+  add.$on.on_click({}, cx);
+  assert.deepEqual(env.overlays.at(-1), {
+    mod: "agent-profiles",
+    kind: "dialog",
+    width: 440,
+    props: { view: "create", pane: "pA" },
+  });
+  assert.deepEqual(env.commands, []);
+});
+
+test("hovering a sidebar row reveals a delete button (even on broken profiles) that opens confirmation without starting", async () => {
+  const { env, cx, tree } = await sidebar();
+  assert.equal(find(tree(), "ap-side-del-klik-agent"), null, "hidden until hovered");
+  for (const name of ["klik-agent", "broken"]) {
+    find(tree(), `ap-side-${name}`).$on.on_hover(true, cx);
+    const del = find(tree(), `ap-side-del-${name}`);
+    assert.ok(del, `delete button shown for ${name}`);
+    del.$on.on_click({}, cx);
+    assert.deepEqual(env.overlays.at(-1), {
+      mod: "agent-profiles",
+      kind: "dialog",
+      width: 400,
+      props: { view: "delete", profile: name },
+    });
+  }
+  assert.ok(cx.stopped >= 2, "click did not bubble to start the row");
+  assert.deepEqual(env.commands, []);
+});
+
+test("an agent-profiles.reload command reloads the sidebar immediately even before watchFolder fires", async () => {
+  const env = app();
+  const commands = [];
+  env.nextCommand = () => new Promise((resolve) => commands.push(resolve));
+  const { tree } = await sidebar(env);
+  assert.equal(find(tree(), "ap-side-bili-general"), null);
+  profile("bili-general", { "profile.json": '{"harness":"pi"}', "AGENTS.md": "# Bili\n" });
+  commands.at(-1)("reload");
+  await tick();
+  assert.ok(find(tree(), "ap-side-bili-general"));
+  rmSync(join(root, "agent-profiles", "bili-general"), { recursive: true });
+});

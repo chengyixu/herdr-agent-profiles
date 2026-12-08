@@ -184,6 +184,52 @@ export function editProfile(name, jsonText, change) {
   return check.error ? { error: check.error } : { text };
 }
 
+// The harness a new profile starts with: the person's first installed harness that takes
+// instructions, else the first installed one in the table, else claude.
+export function defaultHarness(agents = []) {
+  const list = Array.isArray(agents) ? agents : [];
+  return (
+    list.find((a) => a.installed && HARNESSES[a.key]?.instructions)?.key ??
+    list.find((a) => a.installed && HARNESSES[a.key])?.key ??
+    "claude"
+  );
+}
+
+// Validates a new profile's name (against NAME_RE and existing folder names, case-insensitively
+// so macOS APFS cannot collide) and formats its profile.json through editProfile, the single
+// canonical writer.
+export function createProfile(name, existingNames = [], spec = {}) {
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (!trimmed) return { error: "enter a profile name" };
+  const nameCheck = parseProfile(trimmed, '{"harness":"pi"}');
+  if (nameCheck.error) return { error: nameCheck.error };
+  const lower = trimmed.toLowerCase();
+  if (existingNames.some((n) => String(n).toLowerCase() === lower)) {
+    return { error: `profile "${trimmed}" already exists` };
+  }
+  const harness = typeof spec.harness === "string" ? spec.harness.trim() : "";
+  if (!harness) return { error: '"harness" is missing (for example "claude", "codex" or "pi")' };
+  const formatted = editProfile(trimmed, JSON.stringify({ harness }), {
+    cwd: spec.cwd ?? null,
+    include: spec.include ?? [],
+    bypass: Boolean(spec.bypass),
+  });
+  return formatted.error ? { error: formatted.error } : { name: trimmed, text: formatted.text };
+}
+
+// Validates that a folder name is a safe direct child of agent-profiles/ (broken profile folders
+// included, never ".", "..", hidden folders or path separators) and lists who includes it.
+export function deletePlan(name, profiles = []) {
+  if (typeof name !== "string" || !name || name.startsWith(".") || name.includes("/") || name.includes("\\")) {
+    return { error: `invalid profile folder "${name ?? ""}"` };
+  }
+  const usedBy = profiles
+    .filter((p) => !p.error && Array.isArray(p.include) && p.include.includes(name))
+    .map((p) => p.name)
+    .sort();
+  return { name, usedBy };
+}
+
 // An absolute folder as profile.json stores it: under the home folder, with ~.
 export function homeRelative(path, home) {
   const p = path.length > 1 ? path.replace(/\/+$/, "") : path;

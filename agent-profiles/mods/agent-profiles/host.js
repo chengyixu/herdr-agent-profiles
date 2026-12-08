@@ -1,8 +1,8 @@
 // The wiring of Herdr's APIs into core.js's `host`, shared by the popup and the sidebar block.
 // Every function here makes host calls, so they run inside a view, never at module scope.
 import * as fs from "fs/promises";
-import { appHome, exec, focused, hc, home, knownAgents, panes, spaces, terminals } from "herdr";
-import { parseProfile, pickDoc, resolveIncludes } from "./core.js";
+import { appHome, exec, focused, hc, home, knownAgents, panes, run, spaces, terminals, window, writeTextFile } from "herdr";
+import { createProfile, deletePlan, newDocName, parseProfile, pickDoc, resolveIncludes } from "./core.js";
 
 export const profilesDir = () => `${appHome()}/agent-profiles`;
 export const tilde = (path) => (path && path.startsWith(home()) ? `~${path.slice(home().length)}` : (path ?? ""));
@@ -70,4 +70,41 @@ export function currentTarget(paneId = focused()?.pane) {
   const space = spaces().find((s) => s.id === focused()?.space);
   const pane = paneId ? (panes().find((p) => p.pane === paneId) ?? null) : null;
   return { machine: space?.machine ?? null, pane };
+}
+
+// Opens a file in the person's text editor.
+export async function openInEditor(path) {
+  const [cmd, ...args] = window()?.platform === "macos" ? ["open", "-t", path] : ["xdg-open", path];
+  const r = await exec(cmd, args);
+  if (r.code !== 0) throw new Error(r.stderr.trim() || `${cmd} exited ${r.code}`);
+}
+
+// Writes a brand-new profile folder and wakes the sidebar list immediately.
+export async function saveNewProfile({ name, existingNames, harness, cwd = null, include = [], bypass = false, openDoc = false }) {
+  const created = createProfile(name, existingNames, { harness, cwd, include, bypass });
+  if (created.error) throw new Error(created.error);
+  const dir = `${profilesDir()}/${created.name}`;
+  await writeTextFile(`${dir}/profile.json`, created.text, null);
+  if (openDoc) {
+    const docPath = `${dir}/${newDocName(harness)}`;
+    await writeTextFile(docPath, "", null);
+    await openInEditor(docPath);
+  }
+  run("agent-profiles.reload");
+  return created.name;
+}
+
+// Deletes one profile folder under agent-profiles/ after checking its boundary and wakes the sidebar.
+export async function removeProfile(name, profiles = []) {
+  const plan = deletePlan(name, profiles);
+  if (plan.error) throw new Error(plan.error);
+  const dir = `${profilesDir()}/${plan.name}`;
+  try {
+    await fs.readdir(dir);
+  } catch {
+    throw new Error(`profile "${plan.name}" is already gone`);
+  }
+  const r = await exec("rm", ["-rf", "--", dir]);
+  if (r.code !== 0) throw new Error(r.stderr.trim() || `rm exited ${r.code}`);
+  run("agent-profiles.reload");
 }

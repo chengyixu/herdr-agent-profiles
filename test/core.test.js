@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   HARNESSES,
   PROFILE_LABEL,
+  createProfile,
+  defaultHarness,
+  deletePlan,
   editProfile,
   expandHome,
   homeRelative,
@@ -180,6 +183,48 @@ test("editProfile refuses to write a profile that would not load, and never over
   assert.match(editProfile("klik", '{"harness":"pi"}', { include: ["klik"] }).error, /itself/);
   assert.match(editProfile("klik", '{"harness":"pi"}', { harness: " " }).error, /harness/);
   assert.match(editProfile("klik", '{"harness":"pi"}', { nonsense: 1 }).error, /unknown change/);
+});
+
+// ---- creating and deleting a profile -------------------------------------------
+
+test("defaultHarness picks the first installed harness that takes instructions, else bypass, else claude", () => {
+  assert.equal(defaultHarness([{ key: "crush", installed: true }, { key: "pi", installed: true }, { key: "claude", installed: true }]), "pi");
+  assert.equal(defaultHarness([{ key: "amp", installed: true }, { key: "crush", installed: true }]), "crush");
+  assert.equal(defaultHarness([{ key: "amp", installed: false }]), "claude");
+  assert.equal(defaultHarness([]), "claude");
+});
+
+test("createProfile validates the name, refuses duplicates case-insensitively, and writes canonical JSON", () => {
+  assert.deepEqual(createProfile("  bili-agent ", ["general", "klik"], { harness: "antigravity", cwd: "~/bilibili", include: ["general"], bypass: true }), {
+    name: "bili-agent",
+    text: '{\n  "harness": "antigravity",\n  "cwd": "~/bilibili",\n  "include": [\n    "general"\n  ],\n  "bypass": true\n}\n',
+  });
+  assert.deepEqual(createProfile("bili-general", [], { harness: "pi" }), {
+    name: "bili-general",
+    text: '{\n  "harness": "pi"\n}\n',
+  });
+  assert.match(createProfile("   ", [], { harness: "pi" }).error, /enter a profile name/i);
+  assert.match(createProfile("Bili", [], { harness: "pi" }).error, /name/);
+  assert.match(createProfile("klik", ["general", "klik"], { harness: "pi" }).error, /already exists/);
+  assert.match(createProfile("klik", ["Klik"], { harness: "pi" }).error, /already exists/, "case-insensitive collision");
+  assert.match(createProfile("bili", [], { harness: "pi", cwd: "relative" }).error, /cwd/);
+  assert.match(createProfile("bili", [], { harness: " " }).error, /harness/);
+});
+
+test("deletePlan allows deleting valid or broken profile folders, refuses unsafe names, and reports who includes it", () => {
+  const docs = [{ path: "/x", text: "x", label: "AGENTS.md" }];
+  const all = [
+    { name: "general", harness: "pi", include: [], docs },
+    { name: "klik", harness: "pi", include: ["general"], docs: [] },
+    { name: "panor", harness: "claude", include: ["general"], docs: [] },
+    { name: "Bad Name", error: "bad name" },
+  ];
+  assert.deepEqual(deletePlan("klik", all), { name: "klik", usedBy: [] });
+  assert.deepEqual(deletePlan("general", all), { name: "general", usedBy: ["klik", "panor"] });
+  assert.deepEqual(deletePlan("Bad Name", all), { name: "Bad Name", usedBy: [] }, "broken folder names can still be deleted");
+  for (const bad of ["", ".", "..", ".hidden", "a/b", "a\\b", "../etc", null, undefined]) {
+    assert.ok(deletePlan(bad, all).error, `must refuse ${JSON.stringify(bad)}`);
+  }
 });
 
 test("homeRelative writes a folder under the home folder with ~", () => {
