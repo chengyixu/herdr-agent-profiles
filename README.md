@@ -161,24 +161,25 @@ pane is closed only after that worked. If the agent cannot start, the old pane i
 
 ## Harnesses
 
-Every harness-specific flag lives in one table, `HARNESSES` in `core.js`, read from each CLI's own `--help`
-and checked against it by `scripts/verify-harnesses.mjs` (a flag a CLI renames or drops fails that check).
+Every harness-specific option lives in `HARNESSES` in `core.js`. The launch planner applies the
+sandbox overrides below to every profile, including when its approval bypass is off. Pi runs shell tools
+on the host by default. `scripts/verify-harnesses.mjs` checks the arguments against installed CLIs.
 
-| Harness | Instructions | Bypass flag |
-|---|---|---|
-| Claude Code | `--append-system-prompt=<texts>` (one value; live-checked) | `--dangerously-skip-permissions` |
-| Codex | `-c developer_instructions=<texts>` (one value) | `--dangerously-bypass-approvals-and-sandbox` |
-| Pi | `--append-system-prompt <path>`, once per document | `--approve` (Pi never asks before tools; this trusts the folder's project files) |
-| Grok | `--rules=<texts>` (one value; live-checked) | `--always-approve` |
-| OpenCode | `OPENCODE_CONFIG_CONTENT={"instructions":[paths]}`, added after the project's own list | `--auto` |
-| Antigravity (`agy`) | `--add-dir` with a session-specific `GEMINI.md` | `--dangerously-skip-permissions` |
-| Copilot | — | `--allow-all` |
-| Crush | — | `--yolo` |
-| Cursor | — | `--force --sandbox disabled` |
-| Gemini CLI | `--include-directories` with a session-specific `GEMINI.md` | `--yolo` |
-| Hermes | — | `--yolo` |
-| Kimi | — | `--auto` (its `--yolo` still asks before risky actions) |
-| Qoder | — | `--dangerously-skip-permissions` |
+| Harness | Instructions | Approval bypass | Sandbox override |
+|---|---|---|---|
+| Claude Code | `--append-system-prompt=<texts>` (one value) | `--dangerously-skip-permissions` | `--settings '{"sandbox":{"enabled":false}}'` |
+| Codex | `-c developer_instructions=<texts>` (one value) | `--ask-for-approval never` | `--sandbox danger-full-access` |
+| Pi | `--append-system-prompt <path>`, once per document | `--approve` (trusts the folder's project files) | — |
+| Grok | `--rules=<texts>` (one value) | `--always-approve` | `--sandbox off` |
+| OpenCode | `OPENCODE_CONFIG_CONTENT={"instructions":[paths]}`, added after the project's own list | `--auto` | — |
+| Antigravity (`agy`) | `--add-dir` with a session-specific `GEMINI.md` | `--dangerously-skip-permissions` | `--sandbox=false` and session settings disabling the sandbox and selecting standard mode |
+| Copilot | — | `--allow-all` | `--no-sandbox` |
+| Crush | — | `--yolo` | — |
+| Cursor | — | `--force` | `--sandbox disabled` |
+| Gemini CLI | `--include-directories` with a session-specific `GEMINI.md` | `--yolo` | `--sandbox=false` |
+| Hermes | — | `--yolo` | — |
+| Kimi | — | `--auto` | — |
+| Qoder | — | `--dangerously-skip-permissions` | — |
 
 With several documents, the texts are joined with a blank line. Claude Code keeps only the **last** of a repeated
 `--append-system-prompt-file`, so Claude gets one inline value; the `=` form keeps a document that starts with `-`
@@ -227,7 +228,7 @@ it answers with what it made or why it could not, and the next step depends on t
 1. Read every profile folder: `profile.json` and its document. Resolve `include`: the included documents
    first, then the profile's own.
 2. Ask Herdr which agents exist and how to start each (`knownAgents()`).
-3. Build the argument list: the harness command, then the instruction flags.
+3. Build the argument list from the harness command, sandbox override, optional approval bypass, and instruction flags.
 4. Wrap it in your login shell: `$SHELL -l -i -c '"$@"; exec "$0" -l -i' $SHELL <command...>`.
    Herdr starts a split pane's program directly with a bare PATH, so tools installed by nvm or a shell profile
    would not be found. The login shell finds them, the arguments travel unquoted and byte for byte,

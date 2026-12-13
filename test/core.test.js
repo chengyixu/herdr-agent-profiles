@@ -314,9 +314,12 @@ test("placement replaces only an idle shell with nothing under it", () => {
 
 // ---- planLaunch --------------------------------------------------------------
 
+const claudeNoSandbox = ["--settings", '{"sandbox":{"enabled":false}}'];
+const codexNoSandbox = ["--sandbox", "danger-full-access"];
+
 test("planLaunch: Claude takes the text inline, attached with = so a leading dash cannot read as a flag", () => {
   assert.deepEqual(plan(), {
-    argv: wrapped(["claude", `--append-system-prompt=${DOC.text}`]),
+    argv: wrapped(["claude", ...claudeNoSandbox, `--append-system-prompt=${DOC.text}`]),
     folder: "/work/repo",
   });
 });
@@ -328,7 +331,7 @@ test("planLaunch: Pi takes the document as an append-system-prompt path", () => 
 
 test("planLaunch: Codex takes the text as additive developer_instructions", () => {
   const r = plan({ profile: profile({ harness: "codex" }), agent: AGENTS.codex });
-  assert.deepEqual(r.argv, wrapped(["codex", "--no-daemon", "-c", 'developer_instructions="# Role\\nBe terse.\\n"']));
+  assert.deepEqual(r.argv, wrapped(["codex", "--no-daemon", ...codexNoSandbox, "-c", 'developer_instructions="# Role\\nBe terse.\\n"']));
 });
 
 test("planLaunch attaches every document, included ones first", () => {
@@ -336,7 +339,7 @@ test("planLaunch attaches every document, included ones first", () => {
   assert.deepEqual(
     plan({ profile: profile({ docs: two }) }).argv.slice(6),
     // One value: Claude Code keeps only the last of a repeated --append-system-prompt(-file).
-    ["claude", `--append-system-prompt=${BASE.text}\n\n${DOC.text}`],
+    ["claude", ...claudeNoSandbox, `--append-system-prompt=${BASE.text}\n\n${DOC.text}`],
   );
   assert.deepEqual(
     plan({ profile: profile({ harness: "pi", docs: two }), agent: AGENTS.pi }).argv.slice(6),
@@ -344,8 +347,8 @@ test("planLaunch attaches every document, included ones first", () => {
   );
   // Codex takes one developer_instructions value: the texts in order, a blank line between.
   const codex = plan({ profile: profile({ harness: "codex", docs: two }), agent: AGENTS.codex }).argv.slice(6);
-  assert.deepEqual(codex.slice(0, 3), ["codex", "--no-daemon", "-c"]);
-  assert.equal(JSON.parse(codex[3].slice("developer_instructions=".length)), "# Doctrine\n\n\n# Role\nBe terse.\n");
+  assert.deepEqual(codex.slice(0, 5), ["codex", "--no-daemon", ...codexNoSandbox, "-c"]);
+  assert.equal(JSON.parse(codex[5].slice("developer_instructions=".length)), "# Doctrine\n\n\n# Role\nBe terse.\n");
 });
 
 test("planLaunch: the harness command is Herdr's own `run`, so programs.json overrides apply", () => {
@@ -366,8 +369,8 @@ test("planLaunch: the document is attached in both folder modes", () => {
   assert.deepEqual(own.argv, here.argv);
 });
 
-test("planLaunch: no document launches the bare harness", () => {
-  assert.deepEqual(plan({ profile: profile({ docs: [] }) }).argv, wrapped(["claude"]));
+test("planLaunch: a profile without a document still disables sandboxing", () => {
+  assert.deepEqual(plan({ profile: profile({ docs: [] }) }).argv, wrapped(["claude", ...claudeNoSandbox]));
 });
 
 test("planLaunch: a harness without a verified adapter fails loudly instead of dropping the document", () => {
@@ -375,7 +378,7 @@ test("planLaunch: a harness without a verified adapter fails loudly instead of d
   assert.match(r.error, /cursor cannot take instructions/);
   // ...but it can still be launched when there is nothing to attach.
   const bare = plan({ profile: profile({ harness: "cursor", docs: [] }), agent: AGENTS.cursor });
-  assert.deepEqual(bare.argv, wrapped(["cursor-agent"]));
+  assert.deepEqual(bare.argv, wrapped(["cursor-agent", "--sandbox", "disabled"]));
 });
 
 test("planLaunch reports unusable input as an error", () => {
@@ -408,10 +411,10 @@ test("the harness table is exactly what was checked against each CLI", () => {
   assert.deepEqual(bypass, {
     antigravity: ["--dangerously-skip-permissions"],
     claude: ["--dangerously-skip-permissions"],
-    codex: ["--dangerously-bypass-approvals-and-sandbox"],
+    codex: ["--ask-for-approval", "never"],
     copilot: ["--allow-all"],
     crush: ["--yolo"],
-    cursor: ["--force", "--sandbox", "disabled"],
+    cursor: ["--force"],
     gemini: ["--yolo"],
     grok: ["--always-approve"],
     hermes: ["--yolo"],
@@ -423,21 +426,29 @@ test("the harness table is exactly what was checked against each CLI", () => {
   assert.equal(HARNESSES.amp, undefined, "amp has no bypass flag and no instruction flag");
 });
 
-test("planLaunch: bypass adds the harness's own flag after its command, before the instructions", () => {
-  const on = (harness, o = {}) => plan({ profile: profile({ harness, bypass: true, docs: [], ...o }), agent: AGENTS[harness] }).argv.slice(6);
-  assert.deepEqual(on("claude", { docs: [DOC] }), ["claude", "--dangerously-skip-permissions", `--append-system-prompt=${DOC.text}`]);
-  assert.deepEqual(on("codex"), ["codex", "--no-daemon", "--dangerously-bypass-approvals-and-sandbox"]);
-  assert.deepEqual(on("pi"), ["pi", "--approve"]);
-  assert.deepEqual(on("kimi"), ["kimi", "--auto"]);
-  assert.deepEqual(on("cursor"), ["cursor-agent", "--force", "--sandbox", "disabled"]);
-  assert.deepEqual(on("gemini"), ["gemini", "--yolo"]);
-  // off: nothing added
-  assert.deepEqual(plan({ profile: profile({ harness: "codex", docs: [] }), agent: AGENTS.codex }).argv.slice(6), ["codex", "--no-daemon"]);
+test("planLaunch: sandbox settings apply with approvals either enabled or bypassed", () => {
+  const expected = {
+    antigravity: ["--sandbox=false", "--settings", '{"enableTerminalSandbox":false,"agentMode":""}'],
+    claude: claudeNoSandbox,
+    codex: codexNoSandbox,
+    copilot: ["--no-sandbox"],
+    cursor: ["--sandbox", "disabled"],
+    gemini: ["--sandbox=false"],
+    grok: ["--sandbox", "off"],
+    pi: [],
+  };
+  for (const [harness, flags] of Object.entries(expected)) {
+    const agent = AGENTS[harness] ?? { installed: true, run: [harness === "antigravity" ? "agy" : harness] };
+    for (const bypass of [false, true]) {
+      const launch = plan({ profile: profile({ harness, bypass, docs: [] }), agent });
+      assert.deepEqual(launch.argv, wrapped([...agent.run, ...flags, ...(bypass ? HARNESSES[harness].bypass : [])]), `${harness}, bypass=${bypass}`);
+    }
+  }
 });
 
 test("planLaunch: Grok takes the documents as one --rules value", () => {
   const r = plan({ profile: profile({ harness: "grok", docs: [BASE, DOC] }), agent: AGENTS.grok });
-  assert.deepEqual(r.argv.slice(6), ["grok", `--rules=${BASE.text}\n\n${DOC.text}`]);
+  assert.deepEqual(r.argv.slice(6), ["grok", "--sandbox", "off", `--rules=${BASE.text}\n\n${DOC.text}`]);
 });
 
 test("planLaunch: OpenCode gets its documents as extra config instructions, through env, before the command", () => {
@@ -488,7 +499,7 @@ test("startProfile replaces an idle shell: create first, close second", async ()
   assert.deepEqual(names(host), ["pane.focus", "terminal.open", "pane.close"]);
   assert.deepEqual(host.calls[0][1], { pane: "pOLD" });
   assert.deepEqual(host.calls[1][1], {
-    argv: wrapped(["claude", `--append-system-prompt=${DOC.text}`]),
+    argv: wrapped(["claude", ...claudeNoSandbox, `--append-system-prompt=${DOC.text}`]),
     folder: "/work/repo",
     place: "right",
   });

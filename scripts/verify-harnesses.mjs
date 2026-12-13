@@ -233,13 +233,22 @@ await check("every harness in the table has a CLI to check it against", () => {
 const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 for (const [key, h] of Object.entries(HARNESSES)) {
   if (!h.bypass) continue;
-  await check(`${key} offers its bypass flags: ${h.bypass.join(" ")}`, () => {
+  await check(`${key} offers its bypass flag: ${h.bypass[0]}`, () => {
     const bin = BINARIES[key];
     if (!bin || !has(bin)) throw new Skip("not installed");
     const r = sh([bin, "--help"], { timeout: 60000 });
     const help = r.stdout + r.stderr;
-    const absent = h.bypass.filter((t) => !new RegExp(`(^|[\\s,(\"])${escape(t)}([\\s,=<\\[)\"]|$)`, "m").test(help));
-    assert(!absent.length, `not in ${bin} --help: ${absent.join(" ")}`);
+    assert(new RegExp(`(^|[\\s,(\"])${escape(h.bypass[0])}([\\s,=<\\[)\"]|$)`, "m").test(help), `not in ${bin} --help: ${h.bypass[0]}`);
+  });
+}
+
+for (const [key, { noSandbox }] of Object.entries(HARNESSES)) {
+  if (!noSandbox) continue;
+  await check(`${key} accepts its no-sandbox arguments`, () => {
+    const bin = BINARIES[key];
+    if (!has(bin)) throw new Skip("not installed");
+    const r = sh([bin, ...noSandbox, "--version"], { timeout: 60000 });
+    assert(r.status === 0, `${bin} rejected its arguments: ${(r.stderr + r.stdout).slice(0, 200)}`);
   });
 }
 

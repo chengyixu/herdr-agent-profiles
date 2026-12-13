@@ -148,7 +148,7 @@ test("clicking a row starts it where you are: replace the shell, with the docume
   assert.equal(open_.folder, "/work");
   assert.equal(open_.place, "right");
   assert.deepEqual(open_.argv.slice(0, 6), ["/bin/zsh", "-l", "-i", "-c", '"$@"; exec "$0" -l -i', "/bin/zsh"]);
-  assert.deepEqual(open_.argv.slice(6), ["claude", "--append-system-prompt=# Reviewer\nBe terse.\n"]);
+  assert.deepEqual(open_.argv.slice(6), ["claude", "--settings", '{"sandbox":{"enabled":false}}', "--append-system-prompt=# Reviewer\nBe terse.\n"]);
   assert.deepEqual(env.closed, ["ov1"]);
   assert.deepEqual(env.notified, []);
   assert.deepEqual(env.labelled, [["label", "t9", "agent-profile=reviewer"]], "the started terminal is named after the profile");
@@ -159,7 +159,7 @@ test("a profile that includes another starts with both documents, the included o
   find(tree(), "ap-stack").$on.on_click({}, cx);
   await settle();
   const open_ = env.commands.find(([n]) => n === "terminal.open")[1];
-  assert.deepEqual(open_.argv.slice(6), ["claude", "--append-system-prompt=# Reviewer\nBe terse.\n\n\n# Stack\n"]);
+  assert.deepEqual(open_.argv.slice(6), ["claude", "--settings", '{"sandbox":{"enabled":false}}', "--append-system-prompt=# Reviewer\nBe terse.\n\n\n# Stack\n"]);
 });
 
 test("the folder chip starts it in the profile's own folder, with the same document", async () => {

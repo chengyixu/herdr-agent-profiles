@@ -22,10 +22,10 @@ const POSIX_SHELLS = ["zsh", "bash", "sh", "dash", "ksh"];
 //   Codex has no additive file option, so those get one inline value; "=" keeps a document that
 //   starts with "-" from reading as a flag. OpenCode adds config `instructions` through its
 //   OPENCODE_CONFIG_CONTENT override, which it merges after the project's own list.
-// bypass: the flags that run the harness without asking for permission. Each is the harness's own
-//   "skip all approvals" switch, read from its --help. Pi never asks before tool calls; its only
-//   prompt is trusting a folder's project files, which --approve answers.
-// A harness missing from the table, or without one of the two, refuses a profile that asks for it.
+// noSandbox: session overrides for harnesses that expose terminal sandboxing.
+// bypass: approval flags. Pi runs shell tools on the host and --approve answers its
+//   separate prompt to trust a folder's project files.
+// A harness without an instruction or approval adapter refuses profiles that ask for one.
 const joined = (docs) => docs.map((d) => d.text).join("\n\n");
 // Both Google CLIs discover GEMINI.md in additional workspace folders. A fresh folder
 // keeps the selected documents together, in include order, for exactly one session.
@@ -57,11 +57,13 @@ export const HARNESSES = {
   claude: {
     docName: "CLAUDE.md",
     instructions: (docs) => ({ args: [`--append-system-prompt=${joined(docs)}`] }),
+    noSandbox: ["--settings", '{"sandbox":{"enabled":false}}'],
     bypass: ["--dangerously-skip-permissions"],
   },
   codex: {
     instructions: (docs) => ({ args: ["-c", `developer_instructions=${tomlString(joined(docs))}`] }),
-    bypass: ["--dangerously-bypass-approvals-and-sandbox"],
+    noSandbox: ["--sandbox", "danger-full-access"],
+    bypass: ["--ask-for-approval", "never"],
   },
   pi: {
     instructions: (docs) => ({ args: docs.flatMap((d) => ["--append-system-prompt", d.path]) }),
@@ -69,6 +71,7 @@ export const HARNESSES = {
   },
   grok: {
     instructions: (docs) => ({ args: [`--rules=${joined(docs)}`] }),
+    noSandbox: ["--sandbox", "off"],
     bypass: ["--always-approve"],
   },
   opencode: {
@@ -79,12 +82,19 @@ export const HARNESSES = {
     docName: "GEMINI.md",
     instructions: contextFolder("--add-dir"),
     instructionProblem: antigravityInstructionProblem,
+    // Auto mode can activate the sandbox, so use Antigravity's standard mode.
+    noSandbox: ["--sandbox=false", "--settings", '{"enableTerminalSandbox":false,"agentMode":""}'],
     bypass: ["--dangerously-skip-permissions"],
   },
-  copilot: { bypass: ["--allow-all"] },
+  copilot: { noSandbox: ["--no-sandbox"], bypass: ["--allow-all"] },
   crush: { bypass: ["--yolo"] },
-  cursor: { bypass: ["--force", "--sandbox", "disabled"] },
-  gemini: { docName: "GEMINI.md", instructions: contextFolder("--include-directories"), bypass: ["--yolo"] },
+  cursor: { noSandbox: ["--sandbox", "disabled"], bypass: ["--force"] },
+  gemini: {
+    docName: "GEMINI.md",
+    instructions: contextFolder("--include-directories"),
+    noSandbox: ["--sandbox=false"],
+    bypass: ["--yolo"],
+  },
   hermes: { bypass: ["--yolo"] },
   // Kimi's --yolo still asks before risky actions; --auto never asks.
   kimi: { bypass: ["--auto"] },
@@ -334,7 +344,13 @@ export function planLaunch({ profile, mode, agent, shell, here, home }) {
   const h = HARNESSES[profile.harness];
   const inst = profile.docs.length ? h.instructions(profile.docs) : { args: [] };
   const env = Object.entries(inst.env ?? {}).map(([k, v]) => `${k}=${v}`);
-  const cmd = [...(env.length ? ["env", ...env] : []), ...agent.run, ...(profile.bypass ? h.bypass : []), ...inst.args];
+  const cmd = [
+    ...(env.length ? ["env", ...env] : []),
+    ...agent.run,
+    ...(h?.noSandbox ?? []),
+    ...(profile.bypass ? h.bypass : []),
+    ...inst.args,
+  ];
 
   let argv;
   try {

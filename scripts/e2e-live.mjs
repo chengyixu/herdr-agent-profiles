@@ -154,12 +154,18 @@ try {
         `${harness}: the foreground process receives the workspace containing the ordered rules`);
     }
 
-    // Literal on purpose: not derived from the table under test.
-    const BYPASS = { claude: ["--dangerously-skip-permissions"], pi: ["--approve"], codex: ["--dangerously-bypass-approvals-and-sandbox"],
-      antigravity: ["--dangerously-skip-permissions"], gemini: ["--yolo"] };
+    // Pin the arguments independently of the table under test.
+    const launchOptions = {
+      claude: ["--settings", '{"sandbox":{"enabled":false}}', "--dangerously-skip-permissions"],
+      pi: ["--approve"],
+      codex: ["--sandbox", "danger-full-access", "--ask-for-approval", "never"],
+      antigravity: ["--sandbox=false", "--settings", '{"enableTerminalSandbox":false,"agentMode":""}', "--dangerously-skip-permissions"],
+      gemini: ["--sandbox=false", "--yolo"],
+    };
     const run_ = KNOWN[harness].run;
     const at = launched.argv.indexOf(run_[run_.length - 1]);
-    ok(JSON.stringify(launched.argv.slice(at + 1, at + 1 + BYPASS[harness].length)) === JSON.stringify(BYPASS[harness]), `${harness}: launched with its bypass flag`);
+    ok(JSON.stringify(launched.argv.slice(at + 1, at + 1 + launchOptions[harness].length)) === JSON.stringify(launchOptions[harness]),
+      `${harness}: launched without sandboxing and with bypass enabled`);
 
     // 3. the folder mode does not change what is attached
     if (harness === "pi") {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { planLaunch, pickDoc, newDocName, problem } from "../agent-profiles/mods/agent-profiles/core.js";
+import { HARNESSES, planLaunch, pickDoc, newDocName, problem } from "../agent-profiles/mods/agent-profiles/core.js";
 
 // Stand in for the interactive executable at the process boundary. Read the actual file
 // while the session is alive, then check its lifetime and mode from outside that process.
@@ -41,7 +41,7 @@ for (const [harness, flag, bypassFlag] of cases) {
       const status = await new Promise((resolve, reject) => child.once("error", reject).once("close", resolve));
       assert.equal(status, 0, err);
       const result = JSON.parse(out);
-      assert.deepEqual(result.args, ["custom flag", ...(bypass ? [bypassFlag] : []), flag]);
+      assert.deepEqual(result.args, ["custom flag", ...HARNESSES[harness].noSandbox, ...(bypass ? [bypassFlag] : []), flag]);
       assert.equal(result.text, docs.map((d) => d.text).join("\n\n"));
       assert.deepEqual(result.files, ["GEMINI.md"]);
       assert.equal(result.mode, 0o700);
